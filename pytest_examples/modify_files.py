@@ -22,7 +22,6 @@ def _modify_files(examples: list[CodeExample]) -> str:
 
     # same file should not appear in more than one group
     files: set[Path] = set()
-    # order by line number descending so the earlier change doesn't mess up line numbers for later changes
     examples.sort(key=lambda x: (x.group, x.start_line), reverse=True)
 
     for _, g in groupby(examples, key=lambda x: x.group):
@@ -30,6 +29,12 @@ def _modify_files(examples: list[CodeExample]) -> str:
         if new_files & files:
             raise RuntimeError('Cannot update the same file in separate groups!')
         files |= new_files
+
+    # Re-sort: group by path so groupby keeps all same-file examples together,
+    # then within each path order by start_index descending so that byte-level
+    # replacements from end-of-file backward keep earlier offsets valid.
+    examples.sort(key=lambda x: x.start_index, reverse=True)
+    examples.sort(key=lambda x: str(x.path))
 
     msg = [f'pytest-examples: {len(examples)} examples to update in {len(files)} file(s)...']
 

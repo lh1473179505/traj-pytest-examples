@@ -1,5 +1,8 @@
 import pytest
 
+from pytest_examples import find_examples
+from pytest_examples.modify_files import _modify_files
+
 
 def test_update_files(pytester: pytest.Pytester):
     md_file = pytester.makefile(
@@ -169,3 +172,52 @@ def test_b(example: CodeExample, eval_example: EvalExample):
     result = pytester.runpytest('-p', 'no:pretty', '--update-examples')
     result.assert_outcomes(errors=1, passed=4)
     assert 'RuntimeError: Cannot update the same file in separate groups!' in '\n'.join(result.outlines)
+
+
+def test_modify_files_two_blocks_same_md_different_lengths(tmp_path):
+    """Two code blocks in one .md, both updated to different lengths — offsets must stay correct."""
+    md_content = """\
+# Test
+
+```py
+x = 1
+```
+
+Some text between blocks.
+
+```py
+y = 2
+```
+"""
+    md_file = tmp_path / 'test.md'
+    md_file.write_text(md_content)
+
+    examples = list(find_examples(str(md_file)))
+    assert len(examples) == 2
+
+    # Make both replacements a different length than the original slice
+    examples[0].source = 'x = 1\nprint(x)\n# extra line\n'
+    examples[1].source = 'y = 2\nprint(y)\nprint("done")\nz = 3\n'
+
+    _modify_files(examples)
+
+    result = md_file.read_text()
+    expected = """\
+# Test
+
+```py
+x = 1
+print(x)
+# extra line
+```
+
+Some text between blocks.
+
+```py
+y = 2
+print(y)
+print("done")
+z = 3
+```
+"""
+    assert result == expected
