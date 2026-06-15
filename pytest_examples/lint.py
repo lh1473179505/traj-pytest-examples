@@ -1,7 +1,8 @@
 from __future__ import annotations as _annotations
 
+import logging
 import re
-from subprocess import PIPE, Popen
+from subprocess import PIPE, Popen, TimeoutExpired
 from textwrap import indent
 from typing import TYPE_CHECKING
 
