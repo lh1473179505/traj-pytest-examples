@@ -294,11 +294,45 @@ def func_a():
         ('py test="skip"', {'test': 'skip'}),
         ('py test="skip" foo="B ar"', {'test': 'skip', 'foo': 'B ar'}),
         ("py test='require-3.8'", {'test': 'require-3.8'}),
+        # unquoted value with embedded equals
+        ('py opt=a=b', {'opt': 'a=b'}),
+        # unquoted value (simple, no spaces)
+        ('py opt=simple', {'opt': 'simple'}),
+        # mix of quoted and unquoted
+        ('py opt=a=b test="skip"', {'opt': 'a=b', 'test': 'skip'}),
+        # unquoted value containing equals inside
+        ('py env=KEY=VALUE', {'env': 'KEY=VALUE'}),
+        # single-quoted value with embedded equals
+        ("py opt='a=b'", {'opt': 'a=b'}),
+        # double-quoted value with embedded equals
+        ('py opt="a=b"', {'opt': 'a=b'}),
     ],
 )
 def test_prefix_settings(prefix, prefix_settings):
     ex = CodeExample.create('foobar', prefix=prefix)
     assert ex.prefix_settings() == prefix_settings
+
+
+def test_prefix_settings_escaped_quotes_and_equals_in_value():
+    # Defect 1: value containing '=' inside single quotes must not be split.
+    ex = CodeExample.create('foobar', prefix="py opt='a=b'")
+    assert ex.prefix_settings() == {'opt': 'a=b'}
+
+    # Defect 1: unquoted value containing '=' must be kept intact.
+    ex = CodeExample.create('foobar', prefix='py opt=a=b')
+    assert ex.prefix_settings() == {'opt': 'a=b'}
+
+    # Defect 2: value with escaped double quotes (7 chars: s a y SP " h i ").
+    ex = CodeExample.create('foobar', prefix='py msg="say \\"hi\\""')
+    assert ex.prefix_settings() == {'msg': 'say "hi"'}
+
+    # Both defects combined: equals in one value, escaped quotes in another.
+    ex = CodeExample.create('foobar', prefix='py opt=a=b msg="say \\"hi\\""')
+    assert ex.prefix_settings() == {'opt': 'a=b', 'msg': 'say "hi"'}
+
+    # Malformed fragment (logger.debug has no '=') is skipped gracefully.
+    ex = CodeExample.create('foobar', prefix='py logger.debug foo=bar')
+    assert ex.prefix_settings() == {'foo': 'bar'}
 
 
 @pytest.mark.parametrize(

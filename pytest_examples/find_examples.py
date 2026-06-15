@@ -73,11 +73,24 @@ class CodeExample:
     def prefix_settings(self) -> dict[str, str]:
         """Key/value pairs from the prefix line.
 
-        This works on the format `py foo="bar" spam="with space"`.
+        This works on both quoted and unquoted formats:
+        - ``py foo="bar" spam="with space"``
+        - ``py opt=a=b msg=hello``
+
+        Quoted values may contain backslash-escaped quotes (e.g. ``msg="say \\"hi\\""``)
+        and embedded equals signs (e.g. ``opt='a=b'``).
         """
         settings = {}
-        for m in re.finditer(r'([^{\s]+?)=([\'"])(.+?)\2', self.prefix):
-            settings[m.group(1)] = m.group(3)
+        pattern = r"""([^{\s=]+)=(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|(\S+))"""
+        for m in re.finditer(pattern, self.prefix):
+            key = m.group(1)
+            # Exactly one of the three value alternatives matched.
+            value = m.group(2) or m.group(3) or m.group(4)
+            if m.group(2) is not None:
+                value = value.replace('\\"', '"').replace('\\\\', '\\')
+            elif m.group(3) is not None:
+                value = value.replace("\\'", "'").replace('\\\\', '\\')
+            settings[key] = value
         return settings
 
     def prefix_tags(self) -> set[str]:
