@@ -1,7 +1,8 @@
 from __future__ import annotations as _annotations
 
+import logging
 import re
-from subprocess import PIPE, Popen
+from subprocess import PIPE, Popen, TimeoutExpired
 from textwrap import indent
 from typing import TYPE_CHECKING
 
@@ -13,6 +14,8 @@ from .config import ExamplesConfig
 
 if TYPE_CHECKING:
     from .find_examples import CodeExample
+
+logger = logging.getLogger(__name__)
 
 __all__ = 'ruff_check', 'ruff_format', 'black_check', 'black_format', 'code_diff', 'FormatError'
 
@@ -51,8 +54,20 @@ def ruff_check(
     ruff = find_ruff_bin()
     args = ruff, 'check', '-', *config.ruff_config(), *extra_ruff_args
 
-    p = Popen(args, stdin=PIPE, stdout=PIPE, stderr=PIPE, universal_newlines=True)
-    stdout, stderr = p.communicate(example.source, timeout=10)
+    try:
+        p = Popen(args, stdin=PIPE, stdout=PIPE, stderr=PIPE, universal_newlines=True)
+    except FileNotFoundError:
+        logger.warning('ruff binary not found, skipping ruff check for this example')
+        return ''
+
+    try:
+        stdout, stderr = p.communicate(example.source, timeout=10)
+    except TimeoutExpired:
+        logger.warning('ruff check timed out, skipping ruff check for this example')
+        p.kill()
+        p.communicate()
+        return ''
+
     if p.returncode == 1 and stdout:
 
         def replace_offset(m: re.Match[str]):

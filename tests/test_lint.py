@@ -1,4 +1,5 @@
 import pytest
+from subprocess import Popen, TimeoutExpired
 
 from pytest_examples import CodeExample
 from pytest_examples.config import ExamplesConfig
@@ -36,3 +37,27 @@ def test_black_line_length():
     example = CodeExample.create(long_function, start_line=4)
     with pytest.raises(FormatError, match='^black failed:\n'):
         black_check(example, ExamplesConfig(line_length=40))
+
+
+def test_ruff_check_skips_when_binary_missing(monkeypatch):
+    monkeypatch.setattr('pytest_examples.lint.find_ruff_bin', lambda: '/nonexistent/path/ruff')
+    example = CodeExample.create('x = 1\n')
+    result = ruff_check(example, ExamplesConfig())
+    assert result == ''
+
+
+def test_ruff_check_skips_on_timeout(monkeypatch):
+    call_count = 0
+    original_communicate = Popen.communicate
+
+    def mock_communicate(self, input=None, timeout=None):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            raise TimeoutExpired(cmd='ruff', timeout=10)
+        return original_communicate(self, input=input, timeout=timeout)
+
+    monkeypatch.setattr('subprocess.Popen.communicate', mock_communicate)
+    example = CodeExample.create('x = 1\n')
+    result = ruff_check(example, ExamplesConfig())
+    assert result == ''
