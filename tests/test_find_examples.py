@@ -1,6 +1,7 @@
 import pytest
 
 from pytest_examples import CodeExample, find_examples
+from pytest_examples.find_examples import _extract_code_chunks
 
 
 def test_find_md_example(pytester: pytest.Pytester):
@@ -313,3 +314,33 @@ def test_prefix_settings(prefix, prefix_settings):
 def test_prefix_tags(prefix, prefix_tags):
     ex = CodeExample.create('foobar', prefix=prefix)
     assert ex.prefix_tags() == prefix_tags
+
+
+def test_extract_code_chunks_rejects_pyproject_and_pyc_prefixes(tmp_path):
+    """``pyproject``, ``pyc`` etc. must NOT be recognised as Python code fences."""
+    from pathlib import Path
+    from uuid import uuid4
+
+    md = (
+        '# Title\n'
+        '\n'
+        '```py\n'
+        'x = 1\n'
+        '```\n'
+        '\n'
+        '```pyproject\n'
+        '[project]\n'
+        'name = "foo"\n'
+        '```\n'
+        '\n'
+        '```pyc\n'
+        'deadbeef\n'
+        '```\n'
+    )
+    path = tmp_path / 'test.md'
+    path.write_text(md)
+
+    examples = list(_extract_code_chunks(Path(path), md, uuid4()))
+
+    assert len(examples) == 1
+    assert examples[0].prefix == 'py'

@@ -147,7 +147,7 @@ def _extract_code_chunks(
     for m_code in re.finditer(r'(^ *```)( *)(.*?)\n(.+?)\1', text, flags=re.M | re.S):
         group1, group2, prefix, source = m_code.groups()
         prefix = prefix.lower()
-        if prefix.startswith(('py', '{.py')):
+        if prefix == 'py' or prefix.startswith('py ') or prefix.startswith('{.py'):
             start_line = line_offset + text[: m_code.start()].count('\n') + 1
             source_dedent, indent = remove_indent(source)
             # 1 for the newline
