@@ -14,6 +14,7 @@ from pathlib import Path
 from textwrap import indent
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from black.parsing import InvalidInput
@@ -61,10 +62,12 @@ def run_code(
     """
     __tracebackhide__ = True
 
-    spec = importlib.util.spec_from_file_location('__main__', str(python_file), loader=loader)
+    module_name = f'_pytest_examples_{uuid4().hex}'
+    spec = importlib.util.spec_from_file_location(module_name, str(python_file), loader=loader)
     assert spec is not None, f'Could not load {python_file}'
     assert spec.loader is not None, f'Loader is None for {python_file}'
     module = importlib.util.module_from_spec(spec)
+    module.__name__ = '__main__'
 
     # does nothing if insert_print_statements is False
     insert_print = InsertPrintStatements(python_file, config, enable_print_mock, print_callback, include_print)
@@ -74,15 +77,18 @@ def run_code(
 
     try:
         with insert_print:
-            sys.modules[spec.name] = module
-            spec.loader.exec_module(module)
-            if call:
-                to_call = getattr(module, call, None)
-                if to_call is not None:
-                    if inspect.iscoroutinefunction(to_call):
-                        asyncio.run(to_call())
-                    else:
-                        to_call()
+            sys.modules[module_name] = module
+            try:
+                spec.loader.exec_module(module)
+                if call:
+                    to_call = getattr(module, call, None)
+                    if to_call is not None:
+                        if inspect.iscoroutinefunction(to_call):
+                            asyncio.run(to_call())
+                        else:
+                            to_call()
+            finally:
+                sys.modules.pop(module_name, None)
     except KeyboardInterrupt:
         print('KeyboardInterrupt in example')
     except Exception as exc:
