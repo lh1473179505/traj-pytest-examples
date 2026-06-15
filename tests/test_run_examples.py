@@ -1,4 +1,5 @@
 import re
+import sys
 
 import pytest
 
@@ -367,3 +368,27 @@ def test_find_run_examples(example: CodeExample, eval_example: EvalExample):
 
     result = pytester.runpytest('-p', 'no:pretty', '-v')
     result.assert_outcomes(passed=1)
+
+
+def test_run_code_does_not_replace_sys_main_module(tmp_path, eval_example):
+    original_main = sys.modules['__main__']
+    original_main_id = id(original_main)
+
+    # language=Python
+    python_code = "print('ok')\n"
+    # language=Markdown
+    markdown = f"""\
+# test
+
+```py
+{python_code}
+```
+"""
+    md_file = tmp_path / 'test.md'
+    md_file.write_text(markdown)
+    example = CodeExample.create(python_code, path=md_file, start_line=3, end_line=4)
+
+    eval_example.run(example)
+
+    assert id(sys.modules['__main__']) == original_main_id
+    assert sys.modules['__main__'] is original_main

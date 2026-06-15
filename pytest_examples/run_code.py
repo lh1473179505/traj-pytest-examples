@@ -14,6 +14,7 @@ from pathlib import Path
 from textwrap import indent
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from black.parsing import InvalidInput
@@ -61,7 +62,8 @@ def run_code(
     """
     __tracebackhide__ = True
 
-    spec = importlib.util.spec_from_file_location('__main__', str(python_file), loader=loader)
+    module_name = f'_pytest_examples_{uuid4().hex}'
+    spec = importlib.util.spec_from_file_location(module_name, str(python_file), loader=loader)
     assert spec is not None, f'Could not load {python_file}'
     assert spec.loader is not None, f'Loader is None for {python_file}'
     module = importlib.util.module_from_spec(spec)
@@ -91,6 +93,8 @@ def run_code(
             raise exc.with_traceback(example_tb)
         else:
             raise exc
+    finally:
+        sys.modules.pop(module_name, None)
 
     return insert_print, {k: v for k, v in module.__dict__.items() if not k.startswith(('__', '@'))}
 
@@ -111,7 +115,10 @@ class Arg:
             ordered = ', '.join(repr(x) for x in sorted(v))
             self.data = f'{{{ordered}}}'
         else:
-            self.data = re.sub('0x[a-f0-9]{8,12}>', '0x0123456789ab>', str(v))
+            data = re.sub('0x[a-f0-9]{8,12}>', '0x0123456789ab>', str(v))
+            # Normalise the unique module name back to __main__ so repr output
+            # stays stable (e.g. <__main__.Foo object at 0x0123456789ab>).
+            self.data = re.sub(r'<_pytest_examples_[a-f0-9]+\.', '<__main__.', data)
 
     def __str__(self) -> str:
         return self.data
