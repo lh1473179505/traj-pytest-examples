@@ -22,8 +22,8 @@ def _modify_files(examples: list[CodeExample]) -> str:
 
     # same file should not appear in more than one group
     files: set[Path] = set()
-    # order by line number descending so the earlier change doesn't mess up line numbers for later changes
-    examples.sort(key=lambda x: (x.group, x.start_line), reverse=True)
+    # order by start_index descending so earlier replacements don't shift byte offsets for later ones
+    examples.sort(key=lambda x: (x.group, x.start_index), reverse=True)
 
     for _, g in groupby(examples, key=lambda x: x.group):
         new_files = {ex.path for ex in g}

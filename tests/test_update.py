@@ -169,3 +169,58 @@ def test_b(example: CodeExample, eval_example: EvalExample):
     result = pytester.runpytest('-p', 'no:pretty', '--update-examples')
     result.assert_outcomes(errors=1, passed=4)
     assert 'RuntimeError: Cannot update the same file in separate groups!' in '\n'.join(result.outlines)
+
+
+def test_modify_files_two_blocks_same_md_different_lengths(tmp_path):
+    """Regression test: updating multiple code blocks in the same .md file where
+    the new sources differ in length from the originals must not corrupt
+    subsequent fences (index drift bug)."""
+    from pytest_examples.find_examples import find_examples
+    from pytest_examples.modify_files import _modify_files
+
+    md_file = tmp_path / 'multi.md'
+    md_file.write_text(
+        '# Title\n'
+        '\n'
+        'Intro paragraph.\n'
+        '\n'
+        '```py\n'
+        'x = 1\n'
+        '```\n'
+        '\n'
+        'Middle paragraph.\n'
+        '\n'
+        '```py\n'
+        'y = 2\n'
+        '```\n'
+    )
+
+    examples = list(find_examples(md_file))
+    assert len(examples) == 2
+
+    # Block 0 (first fence): original source "x = 1\n" (6 chars) -> make longer
+    examples[0].source = 'x = 1\nprint(x)\n'
+    # Block 1 (second fence): original source "y = 2\n" (6 chars) -> make much longer
+    examples[1].source = 'y = 2\nprint(y)\nprint("done")\n'
+
+    _modify_files(examples)
+
+    result = md_file.read_text()
+    assert result == (
+        '# Title\n'
+        '\n'
+        'Intro paragraph.\n'
+        '\n'
+        '```py\n'
+        'x = 1\n'
+        'print(x)\n'
+        '```\n'
+        '\n'
+        'Middle paragraph.\n'
+        '\n'
+        '```py\n'
+        'y = 2\n'
+        'print(y)\n'
+        'print("done")\n'
+        '```\n'
+    )
